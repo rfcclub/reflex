@@ -11,7 +11,7 @@ namespace Reflex;
 // Stop at the process boundary: no shells, agent calls or user terminal input.
 internal sealed partial class RailWindow
 {
-    internal async Task CheckTerminalButtons()
+    internal async Task<string> CheckTerminalButtons()
     {
         if (AppWindow.IsShownInSwitchers || AppWindow.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter { IsAlwaysOnTop: true } ||
             (GetWindowLongPtr(hwnd, -20) & 0x08000000) == 0)
@@ -24,6 +24,7 @@ internal sealed partial class RailWindow
             at96.X + at96.Width != 0 || at144.X + at144.Width != 0 || at192.X + at192.Width != 0 ||
             at192.Y < monitor.Y || at192.Y + at192.Height > monitor.Y + monitor.Height)
             throw new InvalidOperationException("Rail failed to fit a scaled work area left of the primary display.");
+        var compact = CheckEdgeGeometry(false);
         int compactWidth = AppWindow.Size.Width;
         if (expanded || EdgeTab.Visibility != Visibility.Visible || ExpandedRail.Visibility != Visibility.Collapsed)
             throw new InvalidOperationException("Window did not start as a collapsed tab.");
@@ -32,8 +33,11 @@ internal sealed partial class RailWindow
         for (int i = 0; !expanded && i < 100; i++) await Task.Delay(10);
         if (!expanded || AppWindow.Size.Width <= compactWidth || ExpandedRail.Visibility != Visibility.Visible)
             throw new InvalidOperationException("Edge button did not open a compact rail.");
+        var wide = CheckEdgeGeometry(true);
         if (!HandleRailKey(Windows.System.VirtualKey.Escape) || expanded || AppWindow.Size.Width != compactWidth)
             throw new InvalidOperationException("Escape did not return to the skinny tab.");
+        TabCount.Text = "99+";
+        var collapsed = CheckEdgeGeometry(false);
         SetExpanded(true);
         const string session = "rxprobe-buttons";
         var local = new Agent("t1", "Local", "claude", "working", "C:\\Test", null);
@@ -105,7 +109,73 @@ internal sealed partial class RailWindow
             RailSurface.UpdateLayout();
         }
         await Invoke("attach:mini/t1", "mini/t1", "mini", "attach", "--", "mini/t1");
+        return $"compact {compact}; expanded {wide}; collapsed {collapsed}";
     }
+
+
+    private string CheckEdgeGeometry(bool open)
+    {
+        var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id,
+            Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
+        var work = display.WorkArea;
+        var dpi = GetDpiForWindow(hwnd);
+        var expected = EdgeBounds(work, dpi, open);
+        if (IsWindowVisible(hwnd) || (GetWindowLongPtr(hwnd, -20) & 0x08000000) == 0)
+            throw new InvalidOperationException("Geometry probe must stay hidden and nonactivating.");
+        if (!GetWindowRect(hwnd, out var outer) || !GetClientRect(hwnd, out var client))
+            throw new InvalidOperationException("Could not measure native edge and client rectangles.");
+
+        double dipPerPixel = 96.0 / dpi;
+        double clientWidth = (client.Right - client.Left) * dipPerPixel;
+        double clientHeight = (client.Bottom - client.Top) * dipPerPixel;
+        if (clientWidth <= 0 || clientHeight <= 0) throw new InvalidOperationException("Empty edge client.");
+        if (!open) EdgeTab.ApplyTemplate();
+        RailSurface.Measure(new Windows.Foundation.Size(clientWidth, clientHeight));
+        RailSurface.Arrange(new Windows.Foundation.Rect(0, 0, clientWidth, clientHeight));
+        RailSurface.UpdateLayout();
+
+        var actualWidth = outer.Right - outer.Left;
+        var actualHeight = outer.Bottom - outer.Top;
+        string receipt = $"dpi={dpi} expected={expected.X},{expected.Y} {expected.Width}x{expected.Height} " +
+            $"native={outer.Left},{outer.Top} {actualWidth}x{actualHeight} client={clientWidth}x{clientHeight}";
+        if (outer.Left != expected.X || outer.Top != expected.Y || actualWidth != expected.Width ||
+            actualHeight != expected.Height || outer.Right != work.X + work.Width)
+            throw new InvalidOperationException("Native edge geometry does not fit the requested work-area strip: " + receipt);
+        if (open) return receipt;
+
+        var offset = EdgeTab.ActualOffset;
+        var padding = EdgeTab.Padding;
+        var glyph = (FrameworkElement)EdgeTab.Content;
+        // No compositor is attached in the hidden probe, so measure the real glyph
+        // content at its natural size and check the centered button's available space.
+        glyph.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var glyphSize = glyph.DesiredSize;
+        if (EdgeTab.ActualWidth <= 0 || EdgeTab.ActualHeight <= 0 || offset.X < -0.5 || offset.Y < -0.5 ||
+            offset.X + EdgeTab.ActualWidth > clientWidth + 0.5 || offset.Y + EdgeTab.ActualHeight > clientHeight + 0.5 ||
+            EdgeTab.HorizontalContentAlignment != HorizontalAlignment.Center ||
+            EdgeTab.VerticalContentAlignment != VerticalAlignment.Center ||
+            glyphSize.Width <= 0 || glyphSize.Height <= 0 ||
+            glyphSize.Width + padding.Left + padding.Right > EdgeTab.ActualWidth ||
+            glyphSize.Height + padding.Top + padding.Bottom > EdgeTab.ActualHeight)
+            throw new InvalidOperationException($"Collapsed tab/glyph does not fit: {receipt}; " +
+                $"button={offset.X},{offset.Y} {EdgeTab.ActualWidth}x{EdgeTab.ActualHeight} glyph={glyphSize}");
+        return receipt + $" button={offset.X},{offset.Y} {EdgeTab.ActualWidth}x{EdgeTab.ActualHeight} glyph={glyphSize}";
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct ProbeRect { public int Left, Top, Right, Bottom; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(nint handle, out ProbeRect value);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetClientRect(nint handle, out ProbeRect value);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(nint handle);
 
     private static bool HasPeek(Border row) => row.Child is Panel panel && panel.Children
         .OfType<Border>().Any(part => AutomationProperties.GetAutomationId(part) == "agent-peek" && part.Visibility == Visibility.Visible);

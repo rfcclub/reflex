@@ -21,8 +21,8 @@ public partial class App : Application
             try
             {
                 window = new RailWindow();
-                await window.CheckTerminalButtons();
-                File.WriteAllText(Path.Combine(root, "buttons.txt"), "PASS WinUI: passive edge, scaled bounds, Escape, stable panes, one Peek, stale/reconnect, exact shell/attach intents");
+                var geometry = await window.CheckTerminalButtons();
+                File.WriteAllText(Path.Combine(root, "buttons.txt"), "PASS WinUI: passive edge, scaled bounds, Escape, stable panes, one Peek, stale/reconnect, exact shell/attach intents; " + geometry);
             }
             catch (Exception ex)
             {

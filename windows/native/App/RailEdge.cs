@@ -101,6 +101,9 @@ internal sealed partial class RailWindow
 
     private void Reposition()
     {
+        // Init, the dwell timer and the UI handlers all reposition on this HWND's dispatcher.
+        if (!SetWindowSubclass(hwnd, edgeMinimum, 0, expanded ? (nuint)0 : 1))
+            throw new InvalidOperationException("Cannot configure the Reflex edge width.");
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         AppWindow.MoveAndResize(EdgeBounds(work, GetDpiForWindow(hwnd), expanded));
     }
@@ -123,6 +126,51 @@ internal sealed partial class RailWindow
         if (SetWindowLongPtr(hwnd, exStyle, intended) == 0 && Marshal.GetLastWin32Error() != 0)
             throw new InvalidOperationException("Cannot set the Reflex window activation mode.");
     }
+
+    // Win32's tracking minimum otherwise widens the compact window without moving its
+    // origin, pushing the tab content past the edge of the display.
+    // Root the callback for the lifetime of the native windows; remove it on WM_NCDESTROY.
+    private static readonly WindowSubclass edgeMinimum = AdjustEdgeMinimum;
+
+    private static nint AdjustEdgeMinimum(nint handle, uint message, nuint wParam, nint lParam,
+        nuint subclassId, nuint referenceData)
+    {
+        const uint getMinMaxInfo = 0x0024, ncDestroy = 0x0082;
+        if (message == ncDestroy) RemoveWindowSubclass(handle, edgeMinimum, subclassId);
+        var result = DefSubclassProc(handle, message, wParam, lParam);
+        if (message == getMinMaxInfo && referenceData == 1 && lParam != 0)
+        {
+            var limits = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+            limits.MinTrackSize.X = 1;
+            Marshal.StructureToPtr(limits, lParam, false);
+            return 0;
+        }
+        return result;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TrackPoint { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public TrackPoint Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate nint WindowSubclass(nint handle, uint message, nuint wParam,
+        nint lParam, nuint subclassId, nuint referenceData);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowSubclass(nint handle, WindowSubclass callback, nuint id, nuint data);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveWindowSubclass(nint handle, WindowSubclass callback, nuint id);
+
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(nint handle, uint message, nuint wParam, nint lParam);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern nint GetWindowLongPtr(nint handle, int index);
