@@ -16,21 +16,21 @@ The build verifies the pinned hc 0.1.23 archive, compiles reflexd.exe and builds
 
 Choose **New shell** on the intended machine to launch the hc console. Start a supported CLI there. **Open terminal** attaches to a listed agent. Ctrl+backslash detaches. Only agents managed by this core or a registered peer appear. A shell on its own is not an agent. The preview uses an external hc console until the embedded viewer is qualified. It does not implement Ask, answer buttons, tray, hooks, phone setup or full Mac UI parity.
 
-To register another trusted Mac with hc already available and SSH configured, use the same session in PowerShell. Check the list first. On the development machine mini already points to nams-mac-mini.
+To register a trusted Mac with hc already available and SSH configured, use the same session in PowerShell. Check the list first. Replace example-mac with your preconfigured SSH alias.
 
 ```powershell
 $env:HC_SESSION = 'reflex-win'
 $hc = '.\windows\.runtime\hc\herdr-core.exe'
 & $hc machine ls
 # Example for another configured SSH alias:
-# & $hc machine add my-mac --name studio
+# & $hc machine add example-mac --name studio
 ```
 
 ## Reproduce the checks
 
 ```powershell
 pwsh -File windows/smoke.ps1
-pwsh -File windows/smoke.ps1 -Mac nams-mac-mini
+pwsh -File windows/smoke.ps1 -Mac example-mac
 pwsh -File windows/native/Tests/buttons.ps1
 pwsh -File windows/measure.ps1 -Samples 3 -Seconds 10
 cd daemon

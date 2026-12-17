@@ -18,7 +18,7 @@ Use independent preview identifiers for Windows. Each build records upstream SHA
 ## R0 evidence · 2026-12-16
 
 - [x] Build .NET 10 WinUI 3 Release and Bun Windows x64 executable. Verify loopback state + config in the C# client. Existing Unix gate/feed/Cua sockets are disabled on Windows and need a separate local IPC design.
-- [x] Run windows/smoke.ps1 locally and with nams-mac-mini. hc Windows 0.1.23 and Mac 0.1.22 listed t1 and mini/t1 together. Framed input echo, resize request, observer repaint and survival after GUI exit passed using labelled fixtures. This does not assert actual resize ownership or interactive agent behavior.
+- [x] Run windows/smoke.ps1 locally and with a preconfigured test Mac. hc Windows 0.1.23 and Mac 0.1.22 listed separate local and qualified remote t1 panes together. Framed input echo, resize request, observer repaint and survival after GUI exit passed using labelled fixtures. This does not assert actual resize ownership or interactive agent behavior.
 - [x] Save terminal identity decisions in daemon/laws/terminal-identity.ts and regressions in daemon/tests/windows-hc.test.ts. 308 law rows passed, 16 tests in three targeted files passed. Full cross-platform qualification remains open.
 - [ ] Performance budget. One 16-logical-processor Release sample, zero agents: first window handle 375 ms, GUI working set 142.30 MiB (over budget), private memory 96.14 MiB, idle CPU 0.077% normalized over ten seconds. Excludes child processes. Repeat with real workloads and measure first usable paint, daemon and core independently.
 - [ ] Qualify the native Meniscus UI, embedded renderer, Win32 keyboard mode, peer outage, full actor flow, Windows hooks and packaging before promotion. The external hc console is an interim integration.
