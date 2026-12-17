@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using System.Net;
 using System.Net.Http.Json;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 
 namespace Reflex.Client;
@@ -10,7 +8,9 @@ namespace Reflex.Client;
 internal sealed class Daemon : IDisposable
 {
     private readonly Process child;
-    private readonly HttpClient http;
+    private readonly Task<HttpClient> startup;
+    private readonly CancellationTokenSource startupStop = new();
+    private int disposed;
     private readonly string hc;
     private Fleet? fleet;
     private long refreshAt;
@@ -25,9 +25,8 @@ internal sealed class Daemon : IDisposable
             throw new FileNotFoundException("Run windows/build.ps1 to prepare reflexd and herdr-core.");
         Session = smoke ? Environment.GetEnvironmentVariable("HC_SESSION") ??
             throw new InvalidOperationException("Smoke requires an isolated HC_SESSION.") : "reflex-win";
-        using var portProbe = new TcpListener(IPAddress.Loopback, 0);
-        portProbe.Start();
-        var port = ((IPEndPoint)portProbe.LocalEndpoint).Port;
+        // Let the owned child bind an ephemeral loopback port itself. There
+        // is no separate listener reservation to release before it binds.
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var info = new ProcessStartInfo(binary)
         {
@@ -45,22 +44,46 @@ internal sealed class Daemon : IDisposable
         env["REFLEX_DATA"] = smoke ? Path.Combine(root, "smoke-data") :
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Reflex", "Preview");
         env["REFLEX_BIND"] = "127.0.0.1";
-        env["REFLEX_PORT"] = port.ToString();
+        env["REFLEX_PORT"] = "0";
         env["REFLEX_TOKEN"] = token;
-        portProbe.Stop();
         child = Process.Start(info) ?? throw new InvalidOperationException("Cannot start reflexd.");
         child.ErrorDataReceived += (_, e) => { if (e.Data != null) LastError = e.Data; };
         child.BeginErrorReadLine();
-        child.BeginOutputReadLine(); // Drain startup JSON; never mix it into the caller's telemetry.
-        http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+        startup = OpenOwnedClientAsync(child, token, startupStop.Token);
+    }
+
+    private static async Task<HttpClient> OpenOwnedClientAsync(Process child, string bearer, CancellationToken stop)
+    {
+        var stdout = child.StandardOutput;
+        var client = await DaemonBootstrap.AfterOwnedReadyAsync(stdout.ReadLineAsync, () => !child.HasExited,
+            port =>
+            {
+                var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+                {
+                    BaseAddress = new UriBuilder("http", "127.0.0.1", port).Uri, Timeout = TimeSpan.FromSeconds(4)
+                };
+                http.DefaultRequestHeaders.Authorization = new("Bearer", bearer);
+                return http;
+            }, TimeSpan.FromSeconds(5), stop).ConfigureAwait(false);
+        _ = DiscardOutputAsync(stdout, stop);
+        return client;
+    }
+
+    private static async Task DiscardOutputAsync(StreamReader stdout, CancellationToken stop)
+    {
+        try
         {
-            BaseAddress = new Uri($"http://127.0.0.1:{port}/"), Timeout = TimeSpan.FromSeconds(4)
-        };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", token);
+            var buffer = new char[1024];
+            while (await stdout.ReadAsync(buffer.AsMemory(), stop).ConfigureAwait(false) != 0) { }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (IOException) { }
+        catch (ObjectDisposedException) { }
     }
 
     public async Task<(Snapshot, Fleet)> Read(CancellationToken token)
     {
+        var http = await startup.WaitAsync(token);
         if (child.HasExited) throw new InvalidOperationException($"reflexd exited ({child.ExitCode}).");
         var state = await http.GetFromJsonAsync<Snapshot>("api/state", token)
             ?? throw new InvalidDataException("Empty daemon state.");
@@ -107,8 +130,20 @@ internal sealed class Daemon : IDisposable
 
     public void Dispose()
     {
-        http.Dispose();
-        if (!child.HasExited) child.Kill();
-        child.Dispose();
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        startupStop.Cancel();
+        try { if (!child.HasExited) child.Kill(); }
+        finally { _ = DisposeAfterStartupAsync(); }
+    }
+
+    private async Task DisposeAfterStartupAsync()
+    {
+        try { (await startup.ConfigureAwait(false)).Dispose(); }
+        catch { /* Read reports startup failures; shutdown must still release the child. */ }
+        finally
+        {
+            child.Dispose();
+            startupStop.Dispose();
+        }
     }
 }

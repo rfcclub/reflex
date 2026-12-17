@@ -14,3 +14,23 @@ For each new pure policy, save gdp-wired laws, a deliberately broken variant, co
 | Reproducible hc protocol defects | [herdr-core](https://github.com/herdrdev/herdr-core) | Minimal disposable repro, schema, OS and version. Keep Reflex policy out of the core. |
 
 Before proposing a PR, check current upstream guidance and open work, rebase the smallest independent patch and reproduce the base failure. Avoid bundling the Electron prototype, unrelated formatting or release metadata. If upstream declines Windows-specific code, maintain a short adapter patch series and a standalone client with a pinned compatibility manifest. For every upstream update diff Client.swift, CoreLink.swift, daemon API/model, laws and hc schema, then rerun the gate matrix before promotion.
+
+## R0 API scope and remaining acceptance
+
+R0 changes the shared daemon's answer route for Windows, macOS and browser
+clients. A stale item ID is refused, not sent to another current question on the
+same pane. A supplied non-empty pane hint must match the active item's pane;
+omission and empty hints are still compatibility inputs. The Mac client omits
+empty panes, and the browser sends an empty string when a card has no pane.
+The daemon actor's numeric item IDs are scoped to one daemon lifetime; neither
+the ID nor the pane hint proves the same generation after daemon restart.
+Changing the compatibility contract or adding a generation guard requires a
+separate client migration with Mac and browser tests. R0 has no Windows
+answer control, so the handler tests/laws do not qualify native Windows answer
+delivery.
+
+The Windows preview requests port zero and waits for the owned daemon's
+post-bind ready record on redirected stdout before creating its authenticated
+HTTP client. The startup gate is verified with synthetic output/lifecycle
+fixtures; this does not claim authentication of arbitrary loopback listeners
+or coverage of a live Windows installation.
