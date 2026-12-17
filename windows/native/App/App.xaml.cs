@@ -22,7 +22,7 @@ public partial class App : Application
             {
                 window = new RailWindow();
                 await window.CheckTerminalButtons();
-                File.WriteAllText(Path.Combine(root, "buttons.txt"), "PASS WinUI: local + mini shell/attach launch intents, offline and reconnect");
+                File.WriteAllText(Path.Combine(root, "buttons.txt"), "PASS WinUI: passive edge, scaled bounds, Escape, stable panes, one Peek, stale/reconnect, exact shell/attach intents");
             }
             catch (Exception ex)
             {
@@ -37,7 +37,7 @@ public partial class App : Application
         {
             window = new RailWindow();
             window.Closed += (_, _) => { stop.Cancel(); daemon?.Dispose(); };
-            if (!smoke) window.Activate();
+            if (!smoke) window.ShowEdge();
             using var probe = smoke ? null : PaintProbe.FromArguments();
             daemon = new Daemon(root, smoke);
             window.TerminalRequested += daemon.OpenTerminal;
