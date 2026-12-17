@@ -236,13 +236,13 @@ const at = (c: Cfg, pane: string) => Term.at(c.sock, c.core, machinesDir(c), pan
 
 // A token the daemon made up is printed once so it can be used; one given in
 // REFLEX_TOKEN never reaches the log.
-export const readyLine = (c: Cfg): string =>
+export const readyLine = (c: Cfg, boundPort: number): string =>
   Js.obj([
     Js.kv(
       'ready',
       Js.obj([
-        Js.kv('url', Js.str('http://' + c.bind + ':' + showU32(c.port))),
-        Js.kv('port', Js.num(c.port)),
+        Js.kv('url', Js.str('http://' + c.bind + ':' + showU32(boundPort))),
+        Js.kv('port', Js.num(boundPort)),
         Js.kv('token', Js.str(c.shown ? c.token : '(from REFLEX_TOKEN)')),
         Js.kv('herdr', Js.str(c.sock)),
         Js.kv('core', Js.str(c.core)),
@@ -2840,10 +2840,17 @@ async function main() {
     await d.gate.startSocket()
     await d.feed.startSocket()
   }
+  let boundPort: number
   try {
     server = d.startServer(cfg.port, cfg.bind)
+    const actual = server.port
+    if (actual === undefined || !Number.isInteger(actual) || actual < 1 || actual > 65535) {
+      throw new Error('listener did not report a bound TCP port')
+    }
+    boundPort = actual
     if (process.platform !== 'win32') await d.cua.listen(cfg.data).catch(() => process.stderr.write('reflexd: computer use socket unavailable\n'))
   } catch (err) {
+    server?.stop(true)
     process.stderr.write('reflexd: cannot listen on ' + cfg.bind + ':' + showU32(cfg.port) + ': ' + String((err as Error).message) + '\n')
     d.close()
     process.exit(1)
@@ -2852,7 +2859,7 @@ async function main() {
     try { d.enableDesktopRelay() } catch { process.stderr.write('reflexd: desktop relay credential unavailable\n') }
   }
   const start = Host.nowMs()
-  print(readyLine(cfg))
+  print(readyLine(cfg, boundPort))
   void d.ticker(start)
   void d.watchCoreEvents()
   void d.poller()
