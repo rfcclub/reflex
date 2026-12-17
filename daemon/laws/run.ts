@@ -4,6 +4,7 @@
 
 import {entries as feed} from './feed.ts'
 import {entries as gate} from './gate.ts'
+import {entries as httpAnswers} from './http-answers.ts'
 import {entries as inbox} from './inbox.ts'
 import {entries as paneAnswers} from './pane-answers.ts'
 import {entries as identity} from './terminal-identity.ts'
@@ -16,7 +17,7 @@ import {entries as undo} from './undo.ts'
 import {entries as voxl} from './voxl.ts'
 
 export function allRows(): Row[] {
-  return [...undo, ...inbox, ...paneAnswers, ...identity, ...routing, ...gate, ...feed, ...size, ...stream, ...voxl].flatMap(run)
+  return [...undo, ...inbox, ...paneAnswers, ...httpAnswers, ...identity, ...routing, ...gate, ...feed, ...size, ...stream, ...voxl].flatMap(run)
 }
 
 if (import.meta.main) {

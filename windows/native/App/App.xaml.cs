@@ -16,12 +16,29 @@ public partial class App : Application
         bool smoke = Environment.GetCommandLineArgs().Contains("--smoke");
         string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../.runtime"));
         root = Environment.GetEnvironmentVariable("REFLEX_RUNTIME_DIR") ?? root;
+        if (Environment.GetCommandLineArgs().Contains("--probe-buttons"))
+        {
+            try
+            {
+                window = new RailWindow();
+                await window.CheckTerminalButtons();
+                File.WriteAllText(Path.Combine(root, "buttons.txt"), "PASS WinUI: local + mini shell/attach launch intents, offline and reconnect");
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(Path.Combine(root, "buttons.txt"), "FAIL " + ex);
+                Environment.ExitCode = 1;
+            }
+            finally { window?.Close(); Exit(); }
+            return;
+        }
         string? error = null;
         try
         {
             window = new RailWindow();
             window.Closed += (_, _) => { stop.Cancel(); daemon?.Dispose(); };
             if (!smoke) window.Activate();
+            using var probe = smoke ? null : PaintProbe.FromArguments();
             daemon = new Daemon(root, smoke);
             window.TerminalRequested += daemon.OpenTerminal;
             int attempts = 0;
@@ -32,6 +49,7 @@ public partial class App : Application
                     var (state, fleet) = await daemon.Read(stop.Token);
                     if (stop.IsCancellationRequested) return;
                     window.Render(state, fleet, daemon.Session);
+                    if (state.Herdr) probe?.InventoryReady();
                     error = null;
                     var expected = Environment.GetEnvironmentVariable("REFLEX_EXPECT_PANE")?.Split(',');
                     if (smoke && state.Herdr && expected is { Length: > 0 } &&

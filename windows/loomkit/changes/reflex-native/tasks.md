@@ -23,6 +23,15 @@ Use independent preview identifiers for Windows. Each build records upstream SHA
 - [ ] Performance budget. One 16-logical-processor Release sample, zero agents: first window handle 375 ms, GUI working set 142.30 MiB (over budget), private memory 96.14 MiB, idle CPU 0.077% normalized over ten seconds. Excludes child processes. Repeat with real workloads and measure first usable paint, daemon and core independently.
 - [ ] Qualify the native Meniscus UI, embedded renderer, Win32 keyboard mode, peer outage, full actor flow, Windows hooks and packaging before promotion. The external hc console is an interim integration.
 
+## Post-restart verification (R0 remains open)
+
+Local native branch based on 58bec84, Windows 10.0.26300, AMD64 family 25 model 97, 16 logical processors, 100% scale. WinUI Release x64 and Bun 1.4.2 compiled. Windows hc 0.1.23 retained its registered peer (Mac hc 0.1.22), which changed from connecting to connected. Zero live terminals after restart: registration persisted; terminal survival across OS restart is **not** established.
+
+- On the inherited build, isolated local and dual-host probes passed framed echo, resize request, observer repaint, WinUI inventory and retention after GUI exit. Not proof of interactive input or actual resize ownership.
+- Integrated build: four targeted daemon test files, 23 tests, 51,329 assertions; 314 law rows, ALL LAWS PROVEN. The HTTP handler rejects stale, contradictory and already-pending answers. No paid prompts or live approvals.
+- Integrated build: WinUI automation peers exercised both buttons with colliding t1 and mini/t1, checked process-start arguments, offline gating and reconnect without replay. Interactive shell, attach, IME, embedded viewer and visual parity remain unverified.
+- Three fresh GUI launches against a warm core with no terminals; 4 s settling, 10 s sampling per run. Nearest-rank p95: handle 206 ms, connected inventory frame 837 ms, GUI working set **136.11 MiB** (above 100 MB target), GUI CPU 0.059%, daemon 50.45 MiB / 0.020%, core 11.27 MiB / 0.000%. Private resident GUI memory 34.09-34.53 MiB, shareable resident 101.56-101.84 MiB. Shareable does not imply currently shared. No trimming or redefinition of the budget. These are warm-session observations, not cold-launch or workload qualification.
+
 ## R0 execution order
 
 - [ ] Record current Mac client and daemon behavior using an isolated profile. Capture synthetic state, decision, answer, pending, cancellation and first-paint fixtures. Pin exact hc versions at both ends. README minimum 0.1.14+ is a baseline only.

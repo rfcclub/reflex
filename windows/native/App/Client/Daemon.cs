@@ -32,7 +32,7 @@ internal sealed class Daemon : IDisposable
         var info = new ProcessStartInfo(binary)
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
-            WorkingDirectory = root
+            WorkingDirectory = root, RedirectStandardOutput = true
         };
         var env = info.Environment;
         env.Remove("HC_SOCKET");
@@ -51,6 +51,7 @@ internal sealed class Daemon : IDisposable
         child = Process.Start(info) ?? throw new InvalidOperationException("Cannot start reflexd.");
         child.ErrorDataReceived += (_, e) => { if (e.Data != null) LastError = e.Data; };
         child.BeginErrorReadLine();
+        child.BeginOutputReadLine(); // Drain startup JSON; never mix it into the caller's telemetry.
         http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
         {
             BaseAddress = new Uri($"http://127.0.0.1:{port}/"), Timeout = TimeSpan.FromSeconds(4)
@@ -76,10 +77,16 @@ internal sealed class Daemon : IDisposable
     // until the embedded renderer passes keyboard and viewer ownership tests.
     public void OpenTerminal(string? pane, string machine)
     {
-        var info = new ProcessStartInfo(hc) { UseShellExecute = false };
+        using var viewer = Process.Start(TerminalStartInfo(hc, Session, pane, machine))
+            ?? throw new InvalidOperationException("Cannot launch the hc viewer.");
+    }
+
+    internal static ProcessStartInfo TerminalStartInfo(string binary, string session, string? pane, string machine)
+    {
+        var info = new ProcessStartInfo(binary) { UseShellExecute = false };
         info.Environment.Remove("HC_SOCKET");
         info.Environment.Remove("HC_TERMINAL_ID");
-        info.Environment["HC_SESSION"] = Session;
+        info.Environment["HC_SESSION"] = session;
         if (pane != null)
         {
             info.ArgumentList.Add("attach");
@@ -95,7 +102,7 @@ internal sealed class Daemon : IDisposable
                 info.ArgumentList.Add(machine);
             }
         }
-        Process.Start(info)?.Dispose();
+        return info;
     }
 
     public void Dispose()

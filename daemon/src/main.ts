@@ -30,6 +30,7 @@ import * as Hc from './hc.ts'
 import * as Herdr from './herdr.ts'
 import * as Host from './host.ts'
 import * as Http from './http.ts'
+import {resolveHttpAnswer} from './http-answer.ts'
 import {JevSession} from './jev.ts'
 import * as Js from './js.ts'
 import type {J, Res} from './js.ts'
@@ -1813,38 +1814,24 @@ export class Daemon {
       case '/api/cancel':
         return ok(this.askText({m: 'cancel', id: Js.asU32(Js.get(body, 'id'), 0)}))
       case '/api/answer': {
-        let item = Js.asU32(Js.get(body, 'item'), 0)
-        const paneHint = t('pane')
-        const key = t('key')
-        print('answer item ' + showU32(item) + ' key ' + key + ' from ' + Http.header(req, 'user-agent'))
-        // Detect manual rejection ("No"/"Reject"/"Cancel"/"Deny") to veto gate on that pane,
-        // and fall back to the pane's current live ask item if item.id rotated mid-click.
+        // Resolve and enqueue synchronously against the same actor snapshot.
+        // Never transfer a stale click to another item, even on the same pane.
         const st = Js.read(this.askText({m: 'query'}))
-        if (st.ok) {
-          const inbox = Js.asList(Js.get(st.v, 'inbox'))
-          let found = inbox.find((it) => Js.asU32(Js.get(it, 'id'), 0) === item)
-          // A stale Claude card must never answer the next identical menu.
-          if (!found && paneHint && this.rawAgents.find(a => a.pane === paneHint)?.kind !== 'claude') {
-            found = inbox.find(
-              (it) =>
-                Js.textAt(it, 'kind') === 'ask' &&
-                Js.textAt(it, 'pane') === paneHint &&
-                Js.asList(Js.get(it, 'options')).some((o) => Js.textAt(o, 'key') === key),
-            )
-            if (found) item = Js.asU32(Js.get(found, 'id'), item)
-          }
-          if (found) {
-            const pane = Js.textAt(found, 'pane')
-            const chosen = Js.asList(Js.get(found, 'options')).find((o) => Js.textAt(o, 'key') === key)
-            const lbl = chosen ? Js.textAt(chosen, 'label').trim() : ''
-            if (pane) {
-              this.noteAction(pane)
-              if (/^(?:no\b|reject\b|deny\b|cancel\b|decline\b)/i.test(lbl)) this.gate.noteUserVeto(pane)
-              else if (!/^(?:manage\b|answer\b|open\b|review\b|inspect\b|view\b)/i.test(lbl)) this.gate.noteUserTurn(pane)
-            }
-          }
+        const answer = resolveHttpAnswer(st.ok ? st.v : Js.EMPTY_OBJ, body)
+        if (!answer.ok) return ok(JSON.stringify({ok: false, error: answer.msg}))
+        const {item, pane, key, label} = answer.v
+        print('answer item ' + showU32(item) + ' key ' + key + ' from ' + Http.header(req, 'user-agent'))
+        const reply = this.askText({m: 'answer', item, key})
+        const pending = JSON.parse(reply)
+        if (pending.ok === false || pending.item !== item || typeof pending.id !== 'number') return ok(reply)
+        if (pane) {
+          this.noteAction(pane)
+          if (/^(?:no\b|reject\b|deny\b|cancel\b|decline\b)/i.test(label)) this.gate.noteUserVeto(pane)
+          else if (!/^(?:manage\b|answer\b|open\b|review\b|inspect\b|view\b)/i.test(label)) this.gate.noteUserTurn(pane)
         }
-        return ok(this.askText({m: 'answer', item, key}))
+        // The desktop client decodes OkReply. Keep the full dispatch for
+        // undo and reconciliation; acceptance is not evidence of delivery.
+        return ok(JSON.stringify({...pending, ok: true}))
       }
       case '/api/dismiss':
         return ok(this.askText({m: 'dismiss', item: Js.asU32(Js.get(body, 'item'), 0)}))

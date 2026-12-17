@@ -31,24 +31,19 @@ $hc = '.\windows\.runtime\hc\herdr-core.exe'
 ```powershell
 pwsh -File windows/smoke.ps1
 pwsh -File windows/smoke.ps1 -Mac nams-mac-mini
-pwsh -File windows/measure.ps1
+pwsh -File windows/native/Tests/buttons.ps1
+pwsh -File windows/measure.ps1 -Samples 3 -Seconds 10
 cd daemon
-bun test tests/windows-hc.test.ts tests/pane-answers.test.ts tests/laws.test.ts
+bun test tests/windows-hc.test.ts tests/pane-answers.test.ts tests/laws.test.ts tests/http-answers.test.ts
+bun run laws
 ```
 
-The optional Mac test expects ~/.local/bin/hc on the remote host. It creates a unique temporary session on both sides and uses labelled echo programs, never paid agent prompts. It exercises daemon inventory, the WinUI rendering path and a separate protocol probe. It closes the test terminals after checking persistence. Measurement opens and closes the normal app. The first window handle is an approximation of startup, not an interactive readiness measurement.
+The optional Mac test expects ~/.local/bin/hc on the remote host. It creates a unique temporary session on both sides and uses labelled echo programs, never paid agent prompts. It exercises daemon inventory, the WinUI rendering path and a separate protocol probe. It closes the test terminals after checking persistence.
 
-## Earlier Electron experiment
+The WinUI button probe uses synthetic local and remote agents with the same terminal number. It invokes the real buttons through automation peers, verifies the exact hc argument list and session, and checks offline and reconnect transitions. It stops before process creation; it does not prove that either interactive console accepts input.
 
-The following instructions run an independent terminal prototype. It does not implement Reflex routing, hc session ownership or daemon state.
+The Release measurement refuses to close an existing preview. It starts one fresh GUI per run, waits for a XAML frame after a successful connected inventory, then samples CPU and memory over the specified interval after four seconds of settling. It closes its preview and owned daemon only. A running hc is shared across launches and may have other clients. The JSON output separates the GUI, owned daemon and that core server, not all descendant processes. CPU is normalized across logical processors. Private bytes are committed memory; separate private/shareable resident counters are included when available. P95 uses nearest rank (the maximum for three samples). A connected inventory frame is neither full interaction readiness nor evidence of a cold hc launch.
 
-On Windows x64 with Node 24 and npm, run `npm ci` here once and use `npm start` for this older experiment only.
+The HTTP answer fixtures exercise the real request handler with an in-memory actor. A stale ID cannot answer a newer question with the same key. A contradictory pane or an answer already pending is rejected. The original ID remains valid without a pane hint for older clients. Success means accepted into the undo window, not delivered to a terminal.
 
-- Choose the Windows computer, use **Folder…** to select a working directory for future sessions, then open an installed agent or PowerShell. Local processes end with Reflex. Interrupt sends Ctrl+C and behavior depends on the foreground program.
-- Pick a literal Host alias from ~/.ssh/config. Only select trusted Macs configured for noninteractive OpenSSH and known host keys. Wildcards and Include files are skipped. The app checks selected machines every 30 seconds until quit. It runs zsh login commands and shows available tools. No software is installed on the Mac.
-- With tmux installed, remote launches use new tmux sessions. **Close** disconnects SSH. **Check status** then **Attach** resumes a listed session. Attaching shares the existing terminal with any viewers. To finish the process use its own exit command. Without tmux, closing can stop the remote process.
-- **Open** means a local terminal process exists. **New output** means an unselected terminal received bytes. Neither proves an agent is working or waiting for approval. No automated approvals or transcript storage. Existing sessions outside tmux and Reflex are not imported.
-
-Run `npm test` and `npm run smoke`. To include SSH set `$env:REFLEX_TEST_MAC='nams-mac-mini'` before the smoke test. It creates and removes a uniquely named temporary tmux session. The smoke test never submits prompts to paid agents.
-
-See [LoomKit design](loomkit/changes/fleet/design.md).
+The superseded Electron experiment is not part of this native branch. Use the WinUI launcher, not npm.
