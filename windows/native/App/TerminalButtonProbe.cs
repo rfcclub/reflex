@@ -85,7 +85,20 @@ internal sealed partial class RailWindow
                 throw new InvalidOperationException($"Unexpected launch arguments: {id}");
         }
 
+        Render(state with { Agents = [] }, fleet, session);
+        if (ExpandedHeightDip != 288 || InventoryTitle.Text != "No agents running" ||
+            InventoryNotice.Visibility != Visibility.Visible || Connection.Text != "Connected" ||
+            AgentRows.Children.Count != 0)
+            throw new InvalidOperationException("Empty connected inventory did not show a compact, actionable notice.");
+        var emptyPanel = CheckEdgeGeometry(true);
         Render(state, fleet, session);
+        if (ExpandedHeightDip != 387 || InventoryNotice.Visibility != Visibility.Collapsed ||
+            !ReferenceEquals(AgentRows.Children[0], attentionHeading) || attentionHeading.Text != "Needs attention (1)" ||
+            !ReferenceEquals(AgentRows.Children[1], agentRows["mini/t1"].Container) ||
+            !ReferenceEquals(AgentRows.Children[2], otherHeading) ||
+            !ReferenceEquals(AgentRows.Children[3], agentRows["t1"].Container))
+            throw new InvalidOperationException("Attention did not precede the working agent, with the same exact pane identities.");
+        var populatedPanel = CheckEdgeGeometry(true);
         var nativeRemoteButton = Find("attach:mini/t1");
         Render(state with { Agents = [remote with { Name = "Renamed remote", Status = "working" }, local] }, fleet, session);
         if (!ReferenceEquals(nativeRemoteButton, Find("attach:mini/t1")))
@@ -100,6 +113,10 @@ internal sealed partial class RailWindow
         if (agentRows.Values.Count(row => HasPeek(row.Container)) != 1)
             throw new InvalidOperationException("A single Peek must be visible even with two blocked panes.");
         Offline("Synthetic outage");
+        if (Connection.Text != "Offline" || InventoryTitle.Text != "Can't reach herdr-core" ||
+            attentionHeading.Text != "Last known waiting" || InventoryNotice.Visibility != Visibility.Visible ||
+            !ReferenceEquals(Find("attach:mini/t1"), nativeRemoteButton))
+            throw new InvalidOperationException("Disconnected panel did not clearly separate stale inventory from current work.");
         if (agentRows.Values.Any(row => HasPeek(row.Container)))
             throw new InvalidOperationException("Offline must hide Peek.");
         if (Inventory.IsEnabled) throw new InvalidOperationException("Offline inventory remained active.");
@@ -122,7 +139,7 @@ internal sealed partial class RailWindow
             RailSurface.UpdateLayout();
         }
         await Invoke("attach:mini/t1", "mini/t1", "mini", "attach", "--", "mini/t1");
-        return $"compact {compact}; expanded {wide}; collapsed {collapsed}";
+        return $"compact {compact}; expanded {wide}; collapsed {collapsed}; empty {emptyPanel}; attention/populated {populatedPanel}; offline state verified";
     }
 
 
@@ -132,7 +149,7 @@ internal sealed partial class RailWindow
             Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
         var work = display.WorkArea;
         var dpi = GetDpiForWindow(hwnd);
-        var expected = EdgeBounds(work, dpi, open);
+        var expected = EdgeBounds(work, dpi, open, ExpandedHeightDip);
         if (IsWindowVisible(hwnd) || (GetWindowLongPtr(hwnd, -20) & 0x08000000) == 0)
             throw new InvalidOperationException("Geometry probe must stay hidden and nonactivating.");
         if (!GetWindowRect(hwnd, out var outer) || !GetClientRect(hwnd, out var client))

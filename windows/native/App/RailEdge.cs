@@ -137,14 +137,14 @@ internal sealed partial class RailWindow
         if (!SetWindowSubclass(hwnd, edgeMinimum, 0, expanded ? (nuint)0 : 1))
             throw new InvalidOperationException("Cannot configure the Reflex edge width.");
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        AppWindow.MoveAndResize(EdgeBounds(work, GetDpiForWindow(hwnd), expanded));
+        AppWindow.MoveAndResize(EdgeBounds(work, GetDpiForWindow(hwnd), expanded, ExpandedHeightDip));
     }
 
-    private static RectInt32 EdgeBounds(RectInt32 work, uint dpi, bool expanded)
+    private static RectInt32 EdgeBounds(RectInt32 work, uint dpi, bool expanded, int panelHeightDip = 490)
     {
         int Pixels(int dip) => (int)Math.Round(dip * Math.Max(dpi, 96u) / 96.0);
         int width = Math.Min(Pixels(expanded ? 352 : 39), Math.Max(1, work.Width));
-        int height = Math.Min(Pixels(expanded ? 490 : 39), Math.Max(1, work.Height - Pixels(12)));
+        int height = Math.Min(Pixels(expanded ? panelHeightDip : 39), Math.Max(1, work.Height - Pixels(12)));
         return new(work.X + work.Width - width, work.Y + (work.Height - height) / 2, width, height);
     }
 
