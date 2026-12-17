@@ -17,7 +17,7 @@ import {dirname, extname, join} from 'node:path'
 import {gunzipSync, gzipSync} from 'node:zlib'
 import {CameraRelay, type CamRole} from './cam-relay.ts'
 import * as Core from './core.ts'
-import {CoreChannel, CoreStreamClient} from './core-stream.ts'
+import {CoreChannel, CoreStreamClient, HC_STDIO} from './core-stream.ts'
 import * as FP from './feed-policy.ts'
 import {FeedRuntime, type ResumePostSessionRequest, type ResumePostSessionResult} from './feed-runtime.ts'
 import * as Ix from './folders.ts'
@@ -76,19 +76,20 @@ const u32Env = (name: string, dflt: number) => readU32(Host.env(name, '')) ?? df
 
 export function load(): Cfg {
   const env = Host.env
-  const home = env('HOME', '/tmp')
+  const windows = process.platform === 'win32'
+  const home = env('HOME', windows ? env('USERPROFILE', '.') : '/tmp')
   const session = env('HERDR_SESSION', '')
   const sock = env('REFLEX_HERDR_SOCKET', isEmpty(session) ? home + '/.config/herdr/herdr.sock' : home + '/.config/herdr/sessions/' + session + '/herdr.sock')
   const hcSession = env('HC_SESSION', 'default')
   // herdr-core's socket on macOS when nothing moves it (HC_SOCKET, its config
   // or XDG_RUNTIME_DIR do: the app works that out and passes REFLEX_CORE_SOCKET).
-  const core = env('REFLEX_CORE_SOCKET', home + '/.local/state/herdr-core/' + hcSession + '/' + hcSession + '.sock')
+  const core = env('REFLEX_CORE_SOCKET', windows ? HC_STDIO : home + '/.local/state/herdr-core/' + hcSession + '/' + hcSession + '.sock')
   const given = env('REFLEX_TOKEN', '')
-  const data = env('REFLEX_DATA', home + '/Library/Application Support/Reflex')
+  const data = env('REFLEX_DATA', windows ? env('LOCALAPPDATA', home) + '/Reflex' : home + '/Library/Application Support/Reflex')
   return {
     sock,
     core,
-    shell: env('SHELL', '/bin/zsh'),
+    shell: env('SHELL', windows ? 'powershell.exe' : '/bin/zsh'),
     backend: env('REFLEX_BACKEND', 'core'),
     bind: env('REFLEX_BIND', '127.0.0.1'),
     port: u32Env('REFLEX_PORT', 47823),
@@ -2847,11 +2848,14 @@ async function main() {
   }
   process.on('SIGTERM', shutdown)
   process.on('SIGINT', shutdown)
-  await d.gate.startSocket()
-  await d.feed.startSocket()
+  // These local hooks require Unix socket permissions and are unavailable on Windows.
+  if (process.platform !== 'win32') {
+    await d.gate.startSocket()
+    await d.feed.startSocket()
+  }
   try {
     server = d.startServer(cfg.port, cfg.bind)
-    await d.cua.listen(cfg.data).catch(() => process.stderr.write('reflexd: computer use socket unavailable\n'))
+    if (process.platform !== 'win32') await d.cua.listen(cfg.data).catch(() => process.stderr.write('reflexd: computer use socket unavailable\n'))
   } catch (err) {
     process.stderr.write('reflexd: cannot listen on ' + cfg.bind + ':' + showU32(cfg.port) + ': ' + String((err as Error).message) + '\n')
     d.close()

@@ -14,6 +14,7 @@
 // added; the local core answers for both, so every call goes to one socket.
 
 import {existsSync} from 'node:fs'
+import {findHcBinary, HC_STDIO} from './core-stream.ts'
 import {realpath} from 'node:fs/promises'
 import {readText, run as runProcess, unixCall} from './host.ts'
 import * as Js from './js.ts'
@@ -35,8 +36,17 @@ export function answer(v: J): Res<J> {
   return Js.fail(1, e === undefined ? 'herdr-core: no result' : Js.textOf(Js.path(['data', 'kind'], e)) + ': ' + Js.textAt(e, 'message'))
 }
 
+async function stdioCall(line: string, timeoutMs: number): Promise<Res<string>> {
+  const bin = findHcBinary(process.env.USERPROFILE ?? process.env.HOME ?? '')
+  if (!bin) return Js.fail(1, 'herdr-core executable missing')
+  const res = await runProcess(bin, ['connect'], line, 8388608, timeoutMs)
+  if (!res.ok) return res
+  return res.v.status === 0 ? Js.done(res.v.out) : Js.fail(res.v.status, res.v.err || 'hc connect failed')
+}
+
 export async function call(sock: string, method: string, params: string, timeoutMs: number): Promise<Res<J>> {
-  const r = await unixCall(sock, request(method, params), 8388608, timeoutMs)
+  const line = request(method, params)
+  const r = await (sock === HC_STDIO ? stdioCall(line, timeoutMs) : unixCall(sock, line, 8388608, timeoutMs))
   if (!r.ok) return r
   const v = Js.read(r.v)
   return v.ok ? answer(v.v) : v
@@ -63,7 +73,11 @@ export function base(path: string): string {
 // foreground job's).
 export const argv0 = (v: J | undefined): string => {
   const xs = Js.asList(v)
-  return base(xs.length === 0 ? '' : Js.textOf(xs[0]))
+  const path = xs.length === 0 ? '' : Js.textOf(xs[0])
+  // Programs may be on another OS. Normalize Windows executable names
+  // without treating POSIX paths as case-insensitive.
+  const win = path.includes('\\') || /^[^/]+\.(exe|cmd|bat)$/i.test(path)
+  return win ? base(path.replaceAll('\\', '/')).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase() : base(path)
 }
 
 const KNOWN = ['claude', 'pi', 'pi-fabric', 'codex', 'grok', 'opencode', 'agy', 'amp', 'droid', 'cursor-agent', 'copilot', 'qwen', 'aider', 'goose', 'crush', 'kimi']
@@ -79,7 +93,7 @@ const appKind = (app: string) => (app === 'claude-code' ? 'claude' : app === 'co
 
 export const label = (t: J, key: string): string => Js.textOf(Js.path(['labels', key], t))
 
-const SHELLS = ['zsh', 'bash', 'sh', 'fish', 'dash', 'ksh', 'tcsh', 'nu', 'login']
+const SHELLS = ['zsh', 'bash', 'sh', 'fish', 'dash', 'ksh', 'tcsh', 'nu', 'login', 'pwsh', 'powershell', 'cmd']
 
 // A login shell's argv[0] is "-zsh".
 const unlogin = (name: string) => (name.startsWith('-') ? drop(name, 1) : name)

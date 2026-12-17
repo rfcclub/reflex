@@ -7,7 +7,9 @@
 // `events.subscribe` opens a multiplexed channel on the same connection.
 
 import {existsSync} from 'node:fs'
-import {join} from 'node:path'
+import {delimiter, join} from 'node:path'
+
+export const HC_STDIO = 'hc:stdio'
 
 export const FRAME_DATA = 0
 export const FRAME_CREDIT = 1
@@ -142,12 +144,12 @@ export class CoreChannel {
 }
 
 export function findHcBinary(home: string): string | null {
-  const override = process.env.REFLEX_TEST_HC
+  const override = process.env.REFLEX_TEST_HC || process.env.REFLEX_HC_BINARY
   if (override && existsSync(override)) return override
   const pathEnv = process.env.PATH ?? ''
-  const dirs = [...pathEnv.split(':').filter(Boolean), join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin']
+  const dirs = [...pathEnv.split(delimiter).filter(Boolean), join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin']
   for (const d of dirs) {
-    for (const name of ['herdr-core', 'hc']) {
+    for (const name of process.platform === 'win32' ? ['herdr-core.exe', 'hc.exe'] : ['herdr-core', 'hc']) {
       const p = join(d, name)
       if (existsSync(p)) return p
     }
@@ -200,7 +202,7 @@ export class CoreStreamClient {
     for (const [k, v] of Object.entries(process.env)) {
       if (v !== undefined && k !== 'HC_TERMINAL_ID') env[k] = v
     }
-    if (this.socketPath) env.HC_SOCKET = this.socketPath
+    if (this.socketPath && this.socketPath !== HC_STDIO) env.HC_SOCKET = this.socketPath
     let proc: ReturnType<typeof Bun.spawn>
     try {
       proc = Bun.spawn([bin, 'connect'], {
