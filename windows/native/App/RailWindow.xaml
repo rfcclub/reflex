@@ -4,13 +4,11 @@
  <Grid x:Name="RailSurface" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
        PointerEntered="SurfaceEntered" PointerExited="SurfaceExited" KeyDown="RailKeyDown">
   <Button x:Name="EdgeTab" AutomationProperties.AutomationId="edge-tab"
-          AutomationProperties.Name="Open Reflex agents"
-          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" CornerRadius="8,0,0,8"
+          AutomationProperties.Name="Open Reflex agents" ToolTipService.ToolTip="Open Reflex agents"
+          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" CornerRadius="9,0,0,9"
           HorizontalContentAlignment="Center" Padding="0" Click="ToggleRail">
-   <StackPanel Spacing="3" HorizontalAlignment="Center">
-    <TextBlock Text="&#x2039;" FontSize="24" HorizontalAlignment="Center" />
-    <TextBlock x:Name="TabCount" Text="&#xB7;" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
-   </StackPanel>
+   <Image Source="ms-appx:///Assets/Reflex.png" Width="25" Height="25" Stretch="Uniform"
+          AutomationProperties.AccessibilityView="Raw" />
   </Button>
   <Grid x:Name="ExpandedRail" Visibility="Collapsed" Padding="14,12,12,12" RowSpacing="10"
         RowDefinitions="Auto,Auto,*,Auto">

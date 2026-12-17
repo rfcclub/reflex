@@ -33,7 +33,6 @@ internal sealed partial class RailWindow : Window
         Connection.Text = label;
         ToolTipService.SetToolTip(Connection, reason);
         CountLabel.Text = "Offline";
-        TabCount.Text = "!";
         AutomationProperties.SetName(EdgeTab, "Reflex offline, open last known inventory");
         ToolTipService.SetToolTip(EdgeTab, AutomationProperties.GetName(EdgeTab));
         Inventory.IsEnabled = false;
@@ -68,7 +67,6 @@ internal sealed partial class RailWindow : Window
         CountLabel.Text = $"{agentCount} agents";
         Connection.Text = "Connected";
         ToolTipService.SetToolTip(Connection, $"Connected to {session}");
-        TabCount.Text = agentCount > 99 ? "99+" : agentCount.ToString();
         var waiting = state.Agents.Count(a => a.Status == "blocked");
         AutomationProperties.SetName(EdgeTab, $"Open Reflex, {agentCount} agents, {waiting} waiting");
         ToolTipService.SetToolTip(EdgeTab, AutomationProperties.GetName(EdgeTab));

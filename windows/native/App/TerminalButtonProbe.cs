@@ -13,14 +13,20 @@ internal sealed partial class RailWindow
 {
     internal async Task<string> CheckTerminalButtons()
     {
-        if (AppWindow.IsShownInSwitchers || AppWindow.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter { IsAlwaysOnTop: true } ||
-            (GetWindowLongPtr(hwnd, -20) & 0x08000000) == 0)
-            throw new InvalidOperationException("Edge window is not passive, on top, and hidden from task switching.");
+        EnsureTopmost();
+        var style = GetWindowLongPtr(hwnd, ExStyle);
+        if (!AppWindow.IsShownInSwitchers || (style & (AppWindowStyle | Topmost | NoActivate | ToolWindow)) !=
+            (AppWindowStyle | Topmost | NoActivate) || IsWindowVisible(hwnd))
+            throw new InvalidOperationException("A hidden passive icon must be taskbar-eligible and topmost without showing.");
+        if (EdgeTab.Content is not Image || string.IsNullOrWhiteSpace(AutomationProperties.GetName(EdgeTab)) ||
+            string.IsNullOrWhiteSpace(ToolTipService.GetToolTip(EdgeTab)?.ToString()) ||
+            !File.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "Reflex.png")))
+            throw new InvalidOperationException("The collapsed icon art, accessible name or tooltip is missing.");
         var monitor = new Windows.Graphics.RectInt32(-1920, -120, 1920, 1040);
         var at96 = EdgeBounds(monitor, 96, false);
         var at144 = EdgeBounds(monitor, 144, true);
         var at192 = EdgeBounds(monitor, 192, true);
-        if (at96.Width != 39 || at144.Width != 528 || at192.Width != 704 ||
+        if (at96.Width != 39 || at96.Height != 39 || at144.Width != 528 || at192.Width != 704 ||
             at96.X + at96.Width != 0 || at144.X + at144.Width != 0 || at192.X + at192.Width != 0 ||
             at192.Y < monitor.Y || at192.Y + at192.Height > monitor.Y + monitor.Height)
             throw new InvalidOperationException("Rail failed to fit a scaled work area left of the primary display.");
@@ -36,8 +42,15 @@ internal sealed partial class RailWindow
         var wide = CheckEdgeGeometry(true);
         if (!HandleRailKey(Windows.System.VirtualKey.Escape) || expanded || AppWindow.Size.Width != compactWidth)
             throw new InvalidOperationException("Escape did not return to the skinny tab.");
-        TabCount.Text = "99+";
         var collapsed = CheckEdgeGeometry(false);
+        HandleWindowActivation(WindowActivationState.CodeActivated);
+        if (!expanded || !pinned || !keyboardFocus || (GetWindowLongPtr(hwnd, ExStyle) & NoActivate) != 0)
+            throw new InvalidOperationException("Explicit activation did not reopen and focus the rail.");
+        HandleWindowActivation(WindowActivationState.Deactivated);
+        if (keyboardFocus || (GetWindowLongPtr(hwnd, ExStyle) & (AppWindowStyle | NoActivate)) != (AppWindowStyle | NoActivate))
+            throw new InvalidOperationException("Losing activation did not restore the passive taskbar window.");
+        if (!HandleRailKey(Windows.System.VirtualKey.Escape) || expanded)
+            throw new InvalidOperationException("The rail could not collapse again after explicit activation.");
         SetExpanded(true);
         const string session = "rxprobe-buttons";
         var local = new Agent("t1", "Local", "claude", "working", "C:\\Test", null);

@@ -10,6 +10,7 @@ namespace Reflex;
 
 internal sealed partial class RailWindow
 {
+    private const int ExStyle = -20, ToolWindow = 0x80, Topmost = 0x8, AppWindowStyle = 0x40000, NoActivate = 0x08000000;
     private DispatcherQueueTimer dwell = null!;
     private nint hwnd;
     private bool expanded;
@@ -27,22 +28,53 @@ internal sealed partial class RailWindow
             presenter.IsMaximizable = false;
             presenter.IsAlwaysOnTop = true;
         }
-        AppWindow.IsShownInSwitchers = false;
+        AppWindow.IsShownInSwitchers = true;
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Reflex.ico"));
         SetPassive(true);
         dwell = DispatcherQueue.CreateTimer();
         dwell.IsRepeating = false;
         dwell.Tick += (_, _) => SetExpanded(true);
-        Activated += (_, args) =>
-        {
-            if (args.WindowActivationState != WindowActivationState.Deactivated || !keyboardFocus) return;
-            keyboardFocus = false;
-            SetPassive(true);
-        };
+        Activated += (_, args) => HandleWindowActivation(args.WindowActivationState);
         Closed += (_, _) => dwell.Stop();
         Reposition();
     }
 
-    internal void ShowEdge() => AppWindow.Show(false);
+    internal void ShowEdge()
+    {
+        AppWindow.Show(false);
+        EnsureTopmost();
+    }
+
+    private void EnsureTopmost()
+    {
+        // Show can leave the presenter topmost without the corresponding HWND style.
+        // Keep the rail visible without activating it or touching any other window.
+        const uint flags = 0x0001 | 0x0002 | 0x0010 | 0x0200; // no size, move, activate, or owner Z order
+        if ((GetWindowLongPtr(hwnd, ExStyle) & Topmost) == 0 && !SetWindowPos(hwnd, -1, 0, 0, 0, 0, flags))
+            throw new InvalidOperationException("Cannot surface the Reflex edge icon.");
+    }
+
+    private void HandleWindowActivation(WindowActivationState state)
+    {
+        if (state == WindowActivationState.Deactivated)
+        {
+            if (!keyboardFocus) return;
+            keyboardFocus = false;
+            SetPassive(true);
+            return;
+        }
+
+        // The taskbar and Alt+Tab can explicitly activate the window.
+        // ShowEdge and mouse dwell do not request foreground activation.
+        if (keyboardFocus) return;
+        pinned = true;
+        suppressHover = false;
+        dwell.Stop();
+        SetPassive(false);
+        keyboardFocus = true;
+        if (!expanded) SetExpanded(true);
+        else CollapseButton.Focus(FocusState.Keyboard);
+    }
 
     private void SurfaceEntered(object sender, PointerRoutedEventArgs e)
     {
@@ -112,18 +144,18 @@ internal sealed partial class RailWindow
     {
         int Pixels(int dip) => (int)Math.Round(dip * Math.Max(dpi, 96u) / 96.0);
         int width = Math.Min(Pixels(expanded ? 352 : 39), Math.Max(1, work.Width));
-        int height = Math.Min(Pixels(expanded ? 490 : 77), Math.Max(1, work.Height - Pixels(12)));
+        int height = Math.Min(Pixels(expanded ? 490 : 39), Math.Max(1, work.Height - Pixels(12)));
         return new(work.X + work.Width - width, work.Y + (work.Height - height) / 2, width, height);
     }
 
     private void SetPassive(bool passive)
     {
-        const int exStyle = -20;
-        const int noActivate = 0x08000000;
-        var style = GetWindowLongPtr(hwnd, exStyle);
-        var intended = passive ? style | noActivate : style & ~noActivate;
+        var style = GetWindowLongPtr(hwnd, ExStyle);
+        // APPWINDOW makes a passive NOACTIVATE window eligible for the taskbar.
+        var eligible = (style | AppWindowStyle) & ~ToolWindow;
+        var intended = passive ? eligible | NoActivate : eligible & ~NoActivate;
         if (style == intended) return;
-        if (SetWindowLongPtr(hwnd, exStyle, intended) == 0 && Marshal.GetLastWin32Error() != 0)
+        if (SetWindowLongPtr(hwnd, ExStyle, intended) == 0 && Marshal.GetLastWin32Error() != 0)
             throw new InvalidOperationException("Cannot set the Reflex window activation mode.");
     }
 
@@ -171,6 +203,10 @@ internal sealed partial class RailWindow
 
     [DllImport("comctl32.dll")]
     private static extern nint DefSubclassProc(nint handle, uint message, nuint wParam, nint lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(nint handle, nint insertAfter, int x, int y, int width, int height, uint flags);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern nint GetWindowLongPtr(nint handle, int index);
