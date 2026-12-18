@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../App/Client/Contracts.cs" Link="Contracts.cs" />
+    <Compile Include="../../App/Client/InventoryReadStore.cs" Link="InventoryReadStore.cs" />
+    <Compile Include="../../App/Client/InventoryPollAdapter.cs" Link="InventoryPollAdapter.cs" />
+  </ItemGroup>
+</Project>

@@ -15,6 +15,9 @@ internal sealed class Daemon : IDisposable
     private Fleet? fleet;
     private long refreshAt;
     public string Session { get; }
+    internal InventoryScope ReadScope { get; }
+    internal bool IsReadScopeCurrent(InventoryScope scope) =>
+        scope == ReadScope && Volatile.Read(ref disposed) == 0;
     public string? LastError { get; private set; }
 
     public Daemon(string root, bool smoke)
@@ -47,6 +50,7 @@ internal sealed class Daemon : IDisposable
         env["REFLEX_PORT"] = "0";
         env["REFLEX_TOKEN"] = token;
         child = Process.Start(info) ?? throw new InvalidOperationException("Cannot start reflexd.");
+        ReadScope = new(Guid.NewGuid(), Session);
         child.ErrorDataReceived += (_, e) => { if (e.Data != null) LastError = e.Data; };
         child.BeginErrorReadLine();
         startup = OpenOwnedClientAsync(child, token, startupStop.Token);
@@ -93,6 +97,7 @@ internal sealed class Daemon : IDisposable
                 ?? throw new InvalidDataException("Empty machine inventory.");
             refreshAt = Environment.TickCount64 + 10000;
         }
+        if (child.HasExited) throw new InvalidOperationException($"reflexd exited ({child.ExitCode}).");
         return (state, fleet);
     }
 
