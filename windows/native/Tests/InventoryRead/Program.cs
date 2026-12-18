@@ -166,6 +166,61 @@ var partial = await Read(b);
 Check(partial.View.Freshness == InventoryFreshness.Stale && ReferenceEquals(wiredPayload.View.Data, partial.View.Data),
     "No half-published inventory when configuration fails");
 Pass("Existing JSON DTOs tolerate extra fields; partial client result cannot replace last-good data");
+var owner = a;
+bool disposed = false;
+int issued = 0;
+var adapter = new InventoryPollAdapter(a, (_, _) =>
+{
+    issued++;
+    return work.Dequeue()();
+}, scope => !disposed && owner == scope, clock);
+
+Give(true, [Agent("peer/t1")]);
+var rendered = await adapter.PollAsync();
+Check(rendered?.Current?.Snapshot is { Herdr: true } populated && populated.Agents.Single().Pane == "peer/t1",
+    "fresh adapter output must go to the stock render path");
+var receipt = Defer();
+var pendingRead = adapter.PollAsync();
+Check(await adapter.PollAsync() is null && issued == 2, "overlap must not call the client twice");
+receipt.SetResult(Payload(false, [Agent("peer/t1")]));
+var offline = (await pendingRead)!;
+Check(offline.Current is null && offline.Delay == TimeSpan.FromMilliseconds(1500),
+    "false Herdr with stale rows must be offline and carry no actionable projection");
+Fail(new HttpRequestException("disposable transport unavailable"));
+Check((await adapter.PollAsync())!.Current is null, "transport failure is offline");
+Fail(new JsonException("disposable malformed response"));
+Check((await adapter.PollAsync()) is { Current: null, Delay.TotalSeconds: 5 }, "offline backs off after three failures");
+Give();
+var resumed = (await adapter.PollAsync())!;
+Check(resumed.Current?.Snapshot is { Herdr: true, Agents.Length: 0 } && resumed.Delay.TotalSeconds == 1.5,
+    "resumed healthy but empty source renders empty and immediately restores normal cadence");
+Pass("Adapter maps stale/down to stock Offline, authentic empty to Render, with single-flight and recovery");
+
+receipt = Defer();
+pendingRead = adapter.PollAsync();
+owner = b;
+receipt.SetResult(Payload(true, [Agent("old-owner/t1")]));
+Check(await pendingRead is null, "retired owner cannot publish a late healthy result");
+int fencedCalls = issued;
+Check(await adapter.PollAsync() is null && issued == fencedCalls, "retired owner cannot issue new reads");
+owner = a;
+using (var cancellation = new CancellationTokenSource())
+{
+    receipt = Defer();
+    pendingRead = adapter.PollAsync(cancellation.Token);
+    cancellation.Cancel();
+    receipt.SetException(new HttpRequestException("disposable interrupted response"));
+    Check(await pendingRead is null, "cancelled owner cannot publish late Offline");
+    fencedCalls = issued;
+    Check(await adapter.PollAsync(cancellation.Token) is null && issued == fencedCalls, "pre-cancellation issues no read");
+}
+receipt = Defer();
+pendingRead = adapter.PollAsync();
+disposed = true;
+receipt.SetException(new InvalidOperationException("disposable Daemon already closed"));
+Check(await pendingRead is null && await adapter.PollAsync() is null, "disposed daemon cannot publish or issue another read");
+Pass("Disposed/replaced or cancelled source cannot render a late success or late failure");
+
 Console.WriteLine($"{checks} checks passed");
 
 sealed class ManualClock : TimeProvider
