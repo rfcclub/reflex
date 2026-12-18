@@ -26,6 +26,49 @@ $hc = '.\windows\.runtime\hc\herdr-core.exe'
 # & $hc machine add example-mac --name studio
 ```
 
+## Portable package rehearsal
+
+On Windows x64, first restore the locked daemon/WinUI dependencies and the
+pinned hc archive using the build setup above. Then build from a clean commit:
+
+```powershell
+pwsh -File windows/package.ps1
+pwsh -File windows/native/Tests/portable-resources.ps1
+dotnet build windows/native/Tests/PortableLaunch/PortableLaunch.csproj -c Release
+pwsh -File windows/native/Tests/portable-launch.ps1 -Archive <zip> -ExpectedSha256 <sha256> -ExpectedSource <commit>
+```
+
+The packager works from restored dependencies; it does not install anything.
+It stages App.xbf, RailWindow.xbf and Reflex.pri from the same Release build,
+checks the pinned hc archive and executable, and records sorted SHA-256
+checksums. Rebuilding from the same inputs is supported; the ZIP bytes
+themselves are not promised to match across builds.
+
+Extract all files into a folder you own (a path with spaces is fine), then
+open `Start-Reflex.cmd`. It sets the runtime directory for that launch only,
+relative to itself. For an Explorer shortcut, target that launcher, not
+`Reflex.exe` directly: the executable's no-override fallback is for a source
+checkout. The two packaged helpers are `runtime/reflexd.exe` and
+`runtime/hc/herdr-core.exe`. With no developer overrides, daemon data belongs in
+`%LOCALAPPDATA%\Reflex\Preview`. The standalone hc session stores state in
+`%LOCALAPPDATA%\herdr-core\reflex-win` and reads config from
+`%APPDATA%\herdr-core\config.toml`. Neither normally writes runtime data
+into the payload directory.
+
+A target Windows 11 x64 machine needs [x64 .NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+and [Visual C++ Redistributable x64](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist);
+the Windows App SDK itself is bundled app-locally. Bun, the .NET SDK, and
+developer shell tools are not target prerequisites. This ZIP is not an
+installer, does not sign or register the app, and does not configure startup.
+
+The fake-sibling launcher check opens no app window and starts no daemon/core.
+It exercises the exact ZIP launcher from a moved spaced directory with a
+different working directory and clean child environment. The separate
+`portable-smoke.ps1` fixture explicitly injects runtime and disposable core
+paths for a hidden real-app check; that is not an ordinary Explorer launch.
+Still qualify the ordinary shortcut under a standard user on clean Windows,
+and install/uninstall/rollback separately when an actual installer exists.
+
 ## Reproduce the checks
 
 ```powershell
