@@ -1,17 +1,67 @@
 <Window x:Class="Reflex.RailWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Reflex">
- <Grid Padding="20,16,20,20" RowSpacing="14" RowDefinitions="Auto,Auto,*,Auto">
-  <Grid ColumnDefinitions="*,Auto">
-   <TextBlock Text="Reflex" Style="{StaticResource TitleTextBlockStyle}" />
-   <Border Grid.Column="1" Background="{ThemeResource ControlFillColorDefaultBrush}" CornerRadius="12" Padding="12,5" VerticalAlignment="Center">
-    <TextBlock x:Name="CountLabel" Text="Connecting" />
-   </Border>
+ <Grid x:Name="RailSurface" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+       PointerEntered="SurfaceEntered" PointerExited="SurfaceExited" KeyDown="RailKeyDown">
+  <Button x:Name="EdgeTab" AutomationProperties.AutomationId="edge-tab"
+          AutomationProperties.Name="Open Reflex agents" ToolTipService.ToolTip="Open Reflex agents"
+          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" CornerRadius="9,0,0,9"
+          HorizontalContentAlignment="Center" Padding="0" Click="OpenRail">
+   <Image Source="ms-appx:///Assets/Reflex.png" Width="25" Height="25" Stretch="Uniform"
+          AutomationProperties.AccessibilityView="Raw" />
+  </Button>
+  <Grid x:Name="ExpandedRail" Visibility="Collapsed" RequestedTheme="Dark" Padding="14,12" RowSpacing="12"
+        Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,*,Auto">
+   <StackPanel Spacing="11">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+     <StackPanel Spacing="1" VerticalAlignment="Center">
+      <TextBlock Text="Reflex" FontSize="26" FontWeight="SemiBold" AutomationProperties.HeadingLevel="1" />
+      <TextBlock Text="Agent workspace" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+     </StackPanel>
+     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Top">
+      <Button AutomationProperties.AutomationId="keyboard-focus" AutomationProperties.Name="Focus Reflex for keyboard navigation"
+              Content="Focus" Click="FocusRail" />
+      <Button x:Name="CollapseButton" Content="&#x203A;" Padding="10,2" FontSize="20"
+              AutomationProperties.AutomationId="edge-collapse" AutomationProperties.Name="Collapse Reflex to icon"
+              ToolTipService.ToolTip="Collapse to icon (Esc)" Click="CollapseRail" />
+     </StackPanel>
+    </Grid>
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+     <Border Background="{ThemeResource ControlFillColorDefaultBrush}" CornerRadius="8" Padding="8,4">
+      <TextBlock x:Name="Connection" Text="Connecting" FontSize="12" FontWeight="SemiBold"
+                 AutomationProperties.LiveSetting="Polite" />
+     </Border>
+     <TextBlock Grid.Column="1" x:Name="ConnectionDetail" Text="Waiting for herdr-core"
+                VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+     <TextBlock Grid.Column="2" x:Name="CountLabel" Text=""
+                VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Grid>
+   </StackPanel>
+   <ScrollViewer x:Name="Inventory" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <StackPanel x:Name="Cards" Spacing="12" Padding="0,0,3,0">
+     <Border x:Name="InventoryNotice" Background="{ThemeResource ControlFillColorDefaultBrush}" Padding="11,9" CornerRadius="9">
+      <StackPanel Spacing="3">
+       <TextBlock x:Name="InventoryTitle" Text="Finding agents" FontWeight="SemiBold" />
+       <TextBlock x:Name="InventoryMessage" Text="Reflex will show current sessions when herdr-core is ready."
+                  FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </StackPanel>
+     </Border>
+     <StackPanel x:Name="AgentRows" Spacing="6" />
+     <StackPanel Spacing="5">
+      <TextBlock Text="Machines" FontSize="13" FontWeight="SemiBold" AutomationProperties.HeadingLevel="2"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      <StackPanel x:Name="HostRows" Spacing="5" />
+     </StackPanel>
+    </StackPanel>
+   </ScrollViewer>
+   <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="10" RowDefinitions="Auto,Auto" RowSpacing="7">
+    <Border Grid.ColumnSpan="2" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+    <TextBlock Grid.Row="1" x:Name="Footer" Text="Monitoring only" FontSize="12" VerticalAlignment="Center"
+               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+    <Button Grid.Row="1" Grid.Column="1" Content="Exit" AutomationProperties.Name="Exit Reflex" Click="ExitRail" />
+   </Grid>
   </Grid>
-  <TextBlock Grid.Row="1" x:Name="Connection" Text="Starting reflexd…" TextWrapping="Wrap" />
-  <ScrollViewer x:Name="Inventory" Grid.Row="2">
-   <StackPanel x:Name="Cards" Spacing="8" />
-  </ScrollViewer>
-  <TextBlock Grid.Row="3" x:Name="Footer" Text="Read-only preview" Opacity=".7" TextWrapping="Wrap" />
+
  </Grid>
 </Window>
