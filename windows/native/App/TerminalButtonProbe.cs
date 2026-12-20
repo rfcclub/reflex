@@ -49,8 +49,26 @@ internal sealed partial class RailWindow
         HandleWindowActivation(WindowActivationState.Deactivated);
         if (keyboardFocus || (GetWindowLongPtr(hwnd, ExStyle) & (AppWindowStyle | NoActivate)) != (AppWindowStyle | NoActivate))
             throw new InvalidOperationException("Losing activation did not restore the passive taskbar window.");
-        if (!HandleRailKey(Windows.System.VirtualKey.Escape) || expanded)
-            throw new InvalidOperationException("The rail could not collapse again after explicit activation.");
+        await InvokeClickAndWait(EdgeTab, edgePeer);
+        if (!expanded || !pinned || ExpandedRail.Visibility != Visibility.Visible)
+            throw new InvalidOperationException("Late EdgeTab click after activation collapsed the rail.");
+        await InvokeClickAndWait(CollapseButton, new ButtonAutomationPeer(CollapseButton));
+        if (expanded || pinned || EdgeTab.Visibility != Visibility.Visible || AppWindow.Size.Width != compactWidth)
+            throw new InvalidOperationException("Explicit collapse did not restore the compact icon.");
+
+        static async Task InvokeClickAndWait(Button button, ButtonAutomationPeer peer)
+        {
+            int clicks = 0;
+            RoutedEventHandler observed = (_, _) => clicks++;
+            button.Click += observed;
+            try
+            {
+                ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+                for (int i = 0; clicks == 0 && i < 100; i++) await Task.Delay(10);
+                if (clicks != 1) throw new InvalidOperationException("Expected a delivered single Click.");
+            }
+            finally { button.Click -= observed; }
+        }
         SetExpanded(true);
         const string session = "rxprobe-buttons";
         var local = new Agent("t1", "Local", "claude", "working", "C:\\Test", null);
@@ -139,7 +157,7 @@ internal sealed partial class RailWindow
             RailSurface.UpdateLayout();
         }
         await Invoke("attach:mini/t1", "mini/t1", "mini", "attach", "--", "mini/t1");
-        return $"compact {compact}; expanded {wide}; collapsed {collapsed}; empty {emptyPanel}; attention/populated {populatedPanel}; offline state verified";
+        return $"compact {compact}; expanded {wide}; collapsed {collapsed}; empty {emptyPanel}; attention/populated {populatedPanel}; offline state verified; late Open and explicit Collapse verified";
     }
 
 

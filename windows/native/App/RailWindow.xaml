@@ -6,7 +6,7 @@
   <Button x:Name="EdgeTab" AutomationProperties.AutomationId="edge-tab"
           AutomationProperties.Name="Open Reflex agents" ToolTipService.ToolTip="Open Reflex agents"
           HorizontalAlignment="Stretch" VerticalAlignment="Stretch" CornerRadius="9,0,0,9"
-          HorizontalContentAlignment="Center" Padding="0" Click="ToggleRail">
+          HorizontalContentAlignment="Center" Padding="0" Click="OpenRail">
    <Image Source="ms-appx:///Assets/Reflex.png" Width="25" Height="25" Stretch="Uniform"
           AutomationProperties.AccessibilityView="Raw" />
   </Button>
@@ -23,7 +23,7 @@
               Content="Focus" Click="FocusRail" />
       <Button x:Name="CollapseButton" Content="&#x203A;" Padding="10,2" FontSize="20"
               AutomationProperties.AutomationId="edge-collapse" AutomationProperties.Name="Collapse Reflex to icon"
-              ToolTipService.ToolTip="Collapse to icon (Esc)" Click="ToggleRail" />
+              ToolTipService.ToolTip="Collapse to icon (Esc)" Click="CollapseRail" />
      </StackPanel>
     </Grid>
     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">

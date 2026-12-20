@@ -90,13 +90,24 @@ internal sealed partial class RailWindow
         if (expanded && !pinned && !keyboardFocus) SetExpanded(false);
     }
 
-    private void ToggleRail(object sender, RoutedEventArgs e)
+    private void OpenRail(object sender, RoutedEventArgs e)
+    {
+        // Window activation can expand the rail before this Click arrives.
+        // The edge tab opens the rail even when it is already open.
+        dwell.Stop();
+        pinned = true;
+        suppressHover = false;
+        SetExpanded(true);
+    }
+
+    private void CollapseRail(object sender, RoutedEventArgs e)
     {
         dwell.Stop();
-        pinned = !expanded;
-        suppressHover = expanded;
-        SetExpanded(!expanded);
+        pinned = false;
+        suppressHover = true;
+        SetExpanded(false);
     }
+
 
     private void SetExpanded(bool value)
     {
